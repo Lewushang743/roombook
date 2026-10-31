@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.southwind.mapper.SeatMapper">
+<select id="selectAvailability" resultType="com.southwind.vo.SeatAvailability">
+    select s.seat_no as seatNo,s.id as seatId,
+    case when exists(
+    select 1 from slot_occupy o where
+            o.seat_id=s.id
+            and o.book_date=#{bookDate}
+            and o.slot_code &gt;=#{startSlot}
+            and o.slot_code &lt;#{endSlot}
+    ) then 0 else 1 end as available
+    from seat s where s.room_id=#{roomId}
+    order by s.seat_no
+</select>
+</mapper>
