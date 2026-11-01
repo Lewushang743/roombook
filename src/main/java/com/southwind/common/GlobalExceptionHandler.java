@@ -2,6 +2,7 @@ package com.southwind.common;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -47,6 +48,17 @@ public class GlobalExceptionHandler {
                 .body(Result.fail(409, msg));
     }
 
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<Result<Void>> handleDataIntegrity(DataIntegrityViolationException e) {
+        String detail = e.getMostSpecificCause().getMessage();
+        log.warn("违反数据完整性约束: {}", detail);
+        String msg = "数据不符合约束";
+        if (detail != null && detail.contains("chk_slot_order")) {
+            msg = "开始时段必需小于结束时段";
+        }
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(Result.fail(400, msg));
+    }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleOther(Exception e) {

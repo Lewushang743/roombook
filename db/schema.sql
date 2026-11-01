@@ -11,7 +11,8 @@ create table room (
                       location   varchar(50) not null comment '位置',
                       open_slot  int         not null comment '每天开放的起始时间格，含',
                       close_slot int         not null comment '每天开放的结束时间格，不含',
-                      primary key (id)
+                      primary key (id),
+                      constraint chk_room_slot_order check ( open_slot < close_slot )
 ) engine=InnoDB default charset=utf8mb4;
 
 create table seat (
@@ -32,7 +33,8 @@ create table reservation (
                              status      varchar(20) not null default 'BOOKED' comment 'BOOKED/CHECKED_IN/TEMP_LEFT/COMPLETED/NO_SHOW/CANCELLED',
                              create_time datetime    not null comment '创建时间',
                              primary key (id),
-                             key idx_seat_date (seat_id, book_date)
+                             key idx_seat_date (seat_id, book_date),
+                             constraint chk_slot_order check ( start_slot < end_slot )
 ) engine=InnoDB default charset=utf8mb4;
 
 create table slot_occupy (
