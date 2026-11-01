@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.southwind.mapper.ReservationMapper">
+<select id="selectMyReservations" resultType="com.southwind.vo.MyReservation">
+    select  r.id as id,
+            rm.name as roomName,
+            s.seat_no as seatNo,
+            r.book_date as bookDate,
+            r.start_slot as startSlot,
+            r.end_slot as endSlot,
+            r.status as status
+    from reservation r
+            join seat s on s.id = r.seat_id
+            join room rm on rm.id=s.room_id
+    where r.user_id =#{userId}
+    and r.status ='BOOKED'
+    order by r.book_date,r.start_slot
+</select>
+</mapper>

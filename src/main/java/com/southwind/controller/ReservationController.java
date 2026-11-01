@@ -10,11 +10,13 @@ import com.southwind.mapper.ReservationMapper;
 import com.southwind.mapper.RoomMapper;
 import com.southwind.mapper.SeatMapper;
 import com.southwind.mapper.SlotOccupyMapper;
+import com.southwind.vo.MyReservation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/reservations")
@@ -104,5 +106,14 @@ public class ReservationController {
         reservation.setStatus("CANCELLED");
         reservationMapper.updateById(reservation);
         return Result.ok(null);
+    }
+
+    @GetMapping("/my")
+    public Result<List<MyReservation>> myReservations(
+            @RequestParam(value = "userId", required = false) Long userId){
+        if (userId == null) {
+            throw new BizException(400,"userId 不能为空");
+        }
+        return Result.ok(reservationMapper.selectMyReservations(userId));
     }
 }
