@@ -62,6 +62,51 @@ function renderSeats(seats) {
     });
 }
 
+async function loadMyReservations() {
+    const res = await fetch('/api/reservations/my?userId=' + USER_ID);
+    const body = await res.json();
+    if (body.code !== 0) {
+        showMsg(body.msg, true);
+        return;
+    }
+    renderMyReservations(body.data);
+}
+
+function renderMyReservations(list) {
+    const box = byId('myList');
+    box.innerHTML = '';
+
+    if (list.length === 0) {
+        const div = document.createElement('div');
+        div.className = 'empty';
+        div.textContent = '暂无预约';
+        box.appendChild(div);
+        return;
+    }
+
+    list.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'my-item';
+
+        const info = document.createElement('span');
+        info.textContent = `${item.roomName} · ${item.seatNo} 号 · ${item.bookDate} · ${item.startSlot}:00 - ${item.endSlot}:00`;
+
+        const btn = document.createElement('button');
+        btn.className = 'cancel';
+        btn.textContent = '取消';
+        btn.onclick = () => cancelReservation(item.id);
+
+        row.appendChild(info);
+        row.appendChild(btn);
+        box.appendChild(row);
+    });
+}
+
+async function refreshAll() {
+    await loadSeats();
+    await loadMyReservations();
+}
+
 async function bookSeat(seatId, seatNo) {
     const payload = {
         userId: USER_ID,
@@ -81,18 +126,29 @@ async function bookSeat(seatId, seatNo) {
     } else {
         showMsg(body.msg, true);
     }
-    await loadSeats();
+    await refreshAll();
 }
 
-byId('refresh').onclick = loadSeats;
-byId('roomId').onchange = loadSeats;
-byId('bookDate').onchange = loadSeats;
-byId('startSlot').onchange = loadSeats;
-byId('endSlot').onchange = loadSeats;
- byId('bookDate').value = todayISO();
+async function cancelReservation(id) {
+    const res = await fetch('/api/reservations/' + id, { method: 'DELETE' });
+    const body = await res.json();
+    if (body.code === 0) {
+        showMsg('已取消预约', false);
+    } else {
+        showMsg(body.msg, true);
+    }
+    await refreshAll();
+}
+
+byId('refresh').onclick = refreshAll;
+byId('roomId').onchange = refreshAll;
+byId('bookDate').onchange = refreshAll;
+byId('startSlot').onchange = refreshAll;
+byId('endSlot').onchange = refreshAll;
+byId('bookDate').value = todayISO();
 fillSlots();
 
 (async () => {
     await loadRooms();
-    await loadSeats();
+    await refreshAll();
 })();
