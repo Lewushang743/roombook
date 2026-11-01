@@ -1,6 +1,23 @@
-<html>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Roombook 座位预约</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
 <body>
-<h1>hello word!!!</h1>
-<p>this is a html page</p>
+    <h1>自习室座位预约</h1>
+    <div class="bar">
+        <label>自习室 <select id="roomId"></select> </label>
+        <label>日期 <input type="date" id="bookDate"></label>
+        <label>开始 <select id="startSlot"></select></label>
+        <label>结束 <select id="endSlot"></select> </label>
+        <button id="refresh">查询</button>
+    </div>
+
+    <div id="seats" class="grid"></div>
+    <div id="msg" class="msg"></div>
+
+    <script src="js/app.js"></script>
 </body>
 </html>

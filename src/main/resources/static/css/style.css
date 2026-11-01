@@ -1,0 +1,15 @@
+body { font-family: system-ui, sans-serif; margin: 24px; color: #2C2C2A; }
+h1 { font-size: 18px; font-weight: 500; margin: 0 0 16px; }
+.bar { display: flex; gap: 16px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+.bar label { font-size: 13px; }
+select, input { font-size: 13px; padding: 4px 6px; border: 1px solid #B4B2A9; border-radius: 6px; }
+button { font-size: 13px; padding: 5px 14px; border: 1px solid #185FA5; background: #E6F1FB; color: #0C447C; border-radius: 6px; cursor: pointer; }
+button:hover { background: #B5D4F4; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 10px; max-width: 720px; }
+.seat { padding: 14px 0; text-align: center; font-size: 13px; border-radius: 8px; border: 1px solid #3B6D11; background: #EAF3DE; color: #27500A; cursor: pointer; }
+.seat:hover { background: #C0DD97; }
+.seat.taken { border-color: #B4B2A9; background: #F1EFE8; color: #888780; cursor: not-allowed; }
+.seat.taken:hover { background: #F1EFE8; }
+.msg { margin-top: 16px; font-size: 13px; min-height: 20px; }
+.msg.err { color: #A32D2D; }
+.msg.ok { color: #3B6D11; }
