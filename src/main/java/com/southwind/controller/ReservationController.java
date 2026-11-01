@@ -11,10 +11,7 @@ import com.southwind.mapper.RoomMapper;
 import com.southwind.mapper.SeatMapper;
 import com.southwind.mapper.SlotOccupyMapper;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -91,5 +88,21 @@ public class ReservationController {
             slotOccupyMapper.insert(slotOccupy);
         }
         return Result.ok(reservation);
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional(rollbackFor = Exception.class)
+    public Result<Void> cancel(@PathVariable("id") Long id){
+        Reservation reservation = reservationMapper.selectById(id);
+        if (reservation == null) {
+            throw new BizException(404,"预约不存在");
+        }
+        if("CANCELLED".equals(reservation.getStatus())){
+            throw new BizException(400,"预约已经取消了");
+        }
+        slotOccupyMapper.deleteByReservationId(id);
+        reservation.setStatus("CANCELLED");
+        reservationMapper.updateById(reservation);
+        return Result.ok(null);
     }
 }
