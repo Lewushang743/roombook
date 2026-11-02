@@ -1,0 +1,127 @@
+package com.southwind.service.impl;
+
+import com.southwind.common.BizException;
+import com.southwind.dto.CreateReservationRequest;
+import com.southwind.entity.Reservation;
+import com.southwind.entity.Room;
+import com.southwind.entity.Seat;
+import com.southwind.entity.SlotOccupy;
+import com.southwind.mapper.ReservationMapper;
+import com.southwind.mapper.RoomMapper;
+import com.southwind.mapper.SeatMapper;
+import com.southwind.mapper.SlotOccupyMapper;
+import com.southwind.service.ReservationService;
+import com.southwind.vo.MyReservation;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.List;
+
+@Service
+public class ReservationServiceImpl implements ReservationService {
+
+    private final ReservationMapper reservationMapper;
+    private final SlotOccupyMapper slotOccupyMapper;
+    private final SeatMapper seatMapper;
+    private final RoomMapper roomMapper;
+
+    public ReservationServiceImpl(ReservationMapper reservationMapper,
+                                  SlotOccupyMapper slotOccupyMapper,
+                                  SeatMapper seatMapper,
+                                  RoomMapper roomMapper) {
+        this.reservationMapper = reservationMapper;
+        this.slotOccupyMapper = slotOccupyMapper;
+        this.seatMapper = seatMapper;
+        this.roomMapper = roomMapper;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Reservation create(CreateReservationRequest request) {
+        if (request.getUserId() == null) {
+            throw new BizException(400, "用户不能为空");
+        }
+        if (request.getSeatId() == null) {
+            throw new BizException(400, "座位不能为空");
+        }
+        if (request.getBookDate() == null) {
+            throw new BizException(400, "预约日期不能为空");
+        }
+        if (request.getStartSlot() == null || request.getEndSlot() == null) {
+            throw new BizException(400, "开始和结束时段都不能为空");
+        }
+        if (request.getStartSlot() >= request.getEndSlot()) {
+            throw new BizException(400, "开始时段必须小于结束时段");
+        }
+        if (request.getBookDate().isBefore(LocalDate.now())) {
+            throw new BizException(400, "不能预约已经过去的日期");
+        }
+        if (request.getBookDate().isAfter(LocalDate.now().plusDays(7))) {
+            throw new BizException(400, "只能预约未来 7 天内的座位");
+        }
+
+        Seat seat = seatMapper.selectById(request.getSeatId());
+        if (seat == null) {
+            throw new BizException(400, "座位不存在");
+        }
+        Room room = roomMapper.selectById(seat.getRoomId());
+        if (room == null) {
+            throw new BizException(400, "该座位所属房间不存在");
+        }
+        if (request.getStartSlot() < room.getOpenSlot()
+                || request.getEndSlot() > room.getCloseSlot()) {
+            throw new BizException(400,
+                    "该房间开放时段是 " + room.getOpenSlot() + " 点到 " + room.getCloseSlot() + " 点");
+        }
+
+        Reservation reservation = new Reservation();
+        reservation.setUserId(request.getUserId());
+        reservation.setSeatId(request.getSeatId());
+        reservation.setBookDate(request.getBookDate());
+        reservation.setStartSlot(request.getStartSlot());
+        reservation.setEndSlot(request.getEndSlot());
+        reservation.setStatus("BOOKED");
+        reservation.setCreateTime(LocalDateTime.now());
+        reservationMapper.insert(reservation);
+
+        for (int i = request.getStartSlot(); i < request.getEndSlot(); i++) {
+            SlotOccupy slotOccupy = new SlotOccupy();
+            slotOccupy.setSlotCode(i);
+            slotOccupy.setSeatId(request.getSeatId());
+            slotOccupy.setBookDate(request.getBookDate());
+            slotOccupy.setReservationId(reservation.getId());
+            slotOccupy.setUserId(request.getUserId());
+            slotOccupyMapper.insert(slotOccupy);
+        }
+
+        return reservation;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void cancel(Long id) {
+        Reservation reservation = reservationMapper.selectById(id);
+        if (reservation == null) {
+            throw new BizException(404, "预约不存在");
+        }
+        if ("CANCELLED".equals(reservation.getStatus())) {
+            throw new BizException(400, "预约已经取消了");
+        }
+
+        slotOccupyMapper.deleteByReservationId(id);
+
+        reservation.setStatus("CANCELLED");
+        reservationMapper.updateById(reservation);
+    }
+
+    @Override
+    public List<MyReservation> myReservations(Long userId) {
+        if(userId == null) {
+            throw new BizException(400,"userId 不能为空");
+        }
+        return reservationMapper.selectMyReservations(userId);
+    }
+}
