@@ -1,13 +1,13 @@
 package com.southwind.service;
 
 import com.southwind.dto.CreateReservationRequest;
-import com.southwind.entity.Reservation;
 import com.southwind.vo.MyReservation;
+import com.southwind.vo.ReservationVO;
 
 import java.util.List;
 
 public interface ReservationService {
-    Reservation create(CreateReservationRequest request);
+    ReservationVO create(CreateReservationRequest request);
 
     void cancel(Long id);
 

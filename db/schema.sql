@@ -34,6 +34,7 @@ create table reservation (
                              create_time datetime    not null comment '创建时间',
                              primary key (id),
                              key idx_seat_date (seat_id, book_date),
+                             key idx_user_status_date (user_id, status, book_date, start_slot),
                              constraint chk_slot_order check ( start_slot < end_slot )
 ) engine=InnoDB default charset=utf8mb4;
 
@@ -46,7 +47,8 @@ create table slot_occupy (
                              reservation_id bigint not null comment '所属预约，取消时按此反查要删哪些行',
                              primary key (id),
                              unique key uk_seat_date_slot (seat_id, book_date, slot_code),
-                             unique key uk_user_date_slot (user_id, book_date, slot_code)
+                             unique key uk_user_date_slot (user_id, book_date, slot_code),
+                             key idx_reservation (reservation_id)
 ) engine=InnoDB default charset=utf8mb4;
 
 insert into room(name, location, open_slot, close_slot) values

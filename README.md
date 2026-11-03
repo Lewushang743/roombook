@@ -33,14 +33,13 @@
 ## 表结构（摘要）
 
 四张表的关系：`room` 1 对多 `seat`，`seat` 1 对多 `reservation`，`reservation` 1 对多 `slot_occupy`。
-
 `room` —— 自习室。`open_slot` 到 `close_slot` 是每天开放的时间格范围。约束 `chk_room_slot_order(open_slot < close_slot)`。
 
 `seat` —— 座位。`seat_no` 只在所属房间内唯一（房间 A 和房间 B 都有 1 号座），所以唯一键是 `uk_room_seat(room_id, seat_no)`，不是 `seat_no` 单列。这也是 `slot_occupy.seat_id` 存的是 `seat.id` 而不是 `seat_no` 的原因——`seat_no` 单列不唯一，指不到具体座位。
 
-`reservation` —— 一次预约。存区间 `start_slot`、`end_slot` 表示意图。`status` 共六个取值：`BOOKED`、`CHECKED_IN`、`TEMP_LEFT`、`COMPLETED`、`NO_SHOW`、`CANCELLED`，业务上目前只用到 `BOOKED`（预约成功）和 `CANCELLED`（已取消）两个。约束 `chk_slot_order(start_slot < end_slot)`，普通索引 `idx_seat_date(seat_id, book_date)`。
+`reservation` —— 一次预约。存区间 `start_slot`、`end_slot` 表示意图。`status` 共六个取值：`BOOKED`、`CHECKED_IN`、`TEMP_LEFT`、`COMPLETED`、`NO_SHOW`、`CANCELLED`，业务上目前只用到 `BOOKED`（预约成功）和 `CANCELLED`（已取消）两个。约束 `chk_slot_order(start_slot < end_slot)`。索引两个：`idx_seat_date(seat_id, book_date)` 给选座查询用；`idx_user_status_date(user_id, status, book_date, start_slot)` 给「我的预约」用——后者的列顺序让 `where user_id = ? and status = ? order by book_date, start_slot` 连排序一起走索引，不产生 filesort。
 
-`slot_occupy` —— 占用的时间格，一格一行。**两条唯一索引对应两条业务规则**：`uk_seat_date_slot(seat_id, book_date, slot_code)` 管「一个座位这一格只能被一个人占」，`uk_user_date_slot(user_id, book_date, slot_code)` 管「一个人这一格只能占一个座位」。读 schema 时看到两个唯一键，要自己推理哪个对哪条规则，这里替你写死。
+`slot_occupy` —— 占用的时间格，一格一行。**两条唯一索引对应两条业务规则**：`uk_seat_date_slot(seat_id, book_date, slot_code)` 管「一个座位这一格只能被一个人占」，`uk_user_date_slot(user_id, book_date, slot_code)` 管「一个人这一格只能占一个座位」。读 schema 时看到两个唯一键，要自己推理哪个对哪条规则，这里替你写死。另有一个普通索引 `idx_reservation(reservation_id)`，专给取消时那句 `delete ... where reservation_id = ?` 用，没有它每次取消都是全表扫。
 
 **一个潜在隐患**：MySQL 的 CHECK 约束在表达式结果为 NULL 时是放行的（UNKNOWN 视为通过）。现在 `start_slot`、`end_slot` 都是 `NOT NULL`，所以碰不到；如果哪天把这两列改成可空，`chk_slot_order` 会对 NULL 静默失效，变成一道摆设。
 
@@ -90,7 +89,9 @@
 
 `SeatService` 不做 DTO，和 `ReservationService.create` 不同：后者接的是实体，实体里有 `id`、`status`、`createTime` 三个客户端不该填的字段，必须用 DTO 挡掉；前者接的是四个 `@RequestParam`，参数名在注解里就写死了，客户端多传什么都绑不上。**没有多余字段要挡，就不需要 DTO。**
 
-同时把三种数据形状分开：`entity` 对应表的一行、`dto` 对应进来的一次请求、`vo` 对应出去的一次响应。**Entity 不穿过 HTTP 边界**，Controller 的参数和返回值里都不出现它。
+同时把三种数据形状分开：`entity` 对应表的一行、`dto` 对应进来的一次请求、`vo` 对应出去的一次响应。**Entity 不穿过 HTTP 边界**，Controller 的参数和返回值里都不出现它。现在四个响应类型全是 VO：`RoomVO`、`ReservationVO`、`SeatAvailability`、`MyReservation`。
+
+`ReservationVO` 故意不带 `userId`——它由服务端从请求里取，回显没有意义；将来 userId 由登录会话决定之后，回显它还等于把内部标识暴露给前端。**一处字段差异就是 VO 存在的证明**，否则它只是实体的复制品。
 
 ### 六、索引列顺序 `(seat_id, book_date, slot_code)`
 

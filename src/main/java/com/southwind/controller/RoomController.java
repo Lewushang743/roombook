@@ -1,8 +1,8 @@
 package com.southwind.controller;
 
 import com.southwind.common.Result;
-import com.southwind.entity.Room;
 import com.southwind.service.RoomService;
+import com.southwind.vo.RoomVO;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,7 +20,7 @@ public class RoomController {
     }
 
     @GetMapping
-    public Result<List<Room>> list() {
+    public Result<List<RoomVO>> list() {
         return Result.ok(roomService.list());
     }
 }

@@ -1,10 +1,10 @@
 package com.southwind.service;
 
-import com.southwind.entity.Room;
+import com.southwind.vo.RoomVO;
 
 import java.util.List;
 
 public interface RoomService {
 
-    List<Room> list();
+    List<RoomVO> list();
 }

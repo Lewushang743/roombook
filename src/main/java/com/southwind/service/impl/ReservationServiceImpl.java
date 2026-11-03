@@ -12,12 +12,12 @@ import com.southwind.mapper.SeatMapper;
 import com.southwind.mapper.SlotOccupyMapper;
 import com.southwind.service.ReservationService;
 import com.southwind.vo.MyReservation;
+import com.southwind.vo.ReservationVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.Collections;
 import java.util.List;
 
 @Service
@@ -40,7 +40,7 @@ public class ReservationServiceImpl implements ReservationService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Reservation create(CreateReservationRequest request) {
+    public ReservationVO create(CreateReservationRequest request) {
         if (request.getUserId() == null) {
             throw new BizException(400, "用户不能为空");
         }
@@ -97,7 +97,19 @@ public class ReservationServiceImpl implements ReservationService {
             slotOccupyMapper.insert(slotOccupy);
         }
 
-        return reservation;
+        return toVO(reservation);
+    }
+
+    private ReservationVO toVO(Reservation reservation) {
+        ReservationVO vo = new ReservationVO();
+        vo.setId(reservation.getId());
+        vo.setSeatId(reservation.getSeatId());
+        vo.setBookDate(reservation.getBookDate());
+        vo.setStartSlot(reservation.getStartSlot());
+        vo.setEndSlot(reservation.getEndSlot());
+        vo.setStatus(reservation.getStatus());
+        vo.setCreateTime(reservation.getCreateTime());
+        return vo;
     }
 
     @Override
@@ -119,8 +131,8 @@ public class ReservationServiceImpl implements ReservationService {
 
     @Override
     public List<MyReservation> myReservations(Long userId) {
-        if(userId == null) {
-            throw new BizException(400,"userId 不能为空");
+        if (userId == null) {
+            throw new BizException(400, "userId 不能为空");
         }
         return reservationMapper.selectMyReservations(userId);
     }
