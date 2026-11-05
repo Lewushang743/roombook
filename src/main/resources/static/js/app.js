@@ -56,7 +56,7 @@ function renderSeats(seats) {
         div.className = 'seat' + (s.available ? '' : ' taken');
         div.textContent = s.seatNo + ' 号';
         if (s.available) {
-            div.onclick = () => bookSeat(s.seatId, s.seatNo);
+            div.onclick = () => bookSeat(s.seatId);
         }
         box.appendChild(div);
     });
@@ -89,7 +89,8 @@ function renderMyReservations(list) {
         row.className = 'my-item';
 
         const info = document.createElement('span');
-        info.textContent = `${item.roomName} · ${item.seatNo} 号 · ${item.bookDate} · ${item.startSlot}:00 - ${item.endSlot}:00`;
+        info.textContent = item.roomName + ' · ' + item.seatNo + ' 号 · '
+            + item.bookDate + ' · ' + item.startSlot + ':00 - ' + item.endSlot + ':00';
 
         const btn = document.createElement('button');
         btn.className = 'cancel';
@@ -107,7 +108,7 @@ async function refreshAll() {
     await loadMyReservations();
 }
 
-async function bookSeat(seatId, seatNo) {
+async function bookSeat(seatId) {
     const payload = {
         userId: USER_ID,
         seatId: seatId,
@@ -122,7 +123,8 @@ async function bookSeat(seatId, seatNo) {
     });
     const body = await res.json();
     if (body.code === 0) {
-        showMsg('已预约 ' + seatNo + ' 号，预约 id ' + body.data.id, false);
+        showMsg('已预约：' + body.data.roomName + ' ' + body.data.seatNo + ' 号，'
+            + body.data.bookDate + ' ' + body.data.startSlot + ':00 - ' + body.data.endSlot + ':00', false);
     } else {
         showMsg(body.msg, true);
     }

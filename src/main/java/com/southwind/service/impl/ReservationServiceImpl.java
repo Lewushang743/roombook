@@ -63,6 +63,8 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BizException(400, "只能预约未来 7 天内的座位");
         }
 
+        // 这两次查询不是为了校验，是为了给返回的 VO 填 seatNo 和 roomName；
+        // 顺带挡掉不存在的数据，成本只有一行 if。
         Seat seat = seatMapper.selectById(request.getSeatId());
         if (seat == null) {
             throw new BizException(400, "座位不存在");
@@ -97,13 +99,15 @@ public class ReservationServiceImpl implements ReservationService {
             slotOccupyMapper.insert(slotOccupy);
         }
 
-        return toVO(reservation);
+        return toVO(reservation, seat, room);
     }
 
-    private ReservationVO toVO(Reservation reservation) {
+    private ReservationVO toVO(Reservation reservation, Seat seat, Room room) {
         ReservationVO vo = new ReservationVO();
         vo.setId(reservation.getId());
         vo.setSeatId(reservation.getSeatId());
+        vo.setSeatNo(seat.getSeatNo());
+        vo.setRoomName(room.getName());
         vo.setBookDate(reservation.getBookDate());
         vo.setStartSlot(reservation.getStartSlot());
         vo.setEndSlot(reservation.getEndSlot());
