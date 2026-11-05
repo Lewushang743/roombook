@@ -126,6 +126,7 @@ public class ReservationServiceImpl implements ReservationService {
         slotOccupyMapper.deleteByReservationId(id);
 
         reservation.setStatus("CANCELLED");
+        reservation.setCancelTime(LocalDateTime.now());
         reservationMapper.updateById(reservation);
     }
 

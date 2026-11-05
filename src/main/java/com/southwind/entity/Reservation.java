@@ -20,4 +20,5 @@ public class Reservation {
     private Integer endSlot;
     private String status;
     private LocalDateTime createTime;
+    private LocalDateTime cancelTime;
 }
