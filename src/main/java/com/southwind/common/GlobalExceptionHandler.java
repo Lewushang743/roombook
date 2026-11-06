@@ -1,7 +1,6 @@
 package com.southwind.common;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -11,13 +10,12 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
     @ExceptionHandler(BizException.class)
-    public ResponseEntity<Result<Void>> handleBiz(BizException e){
+    public ResponseEntity<Result<Void>> handleBiz(BizException e) {
         log.warn("业务校验未通过：{}", e.getMessage());
         return ResponseEntity.status(e.getCode()).body(Result.fail(e.getCode(), e.getMessage()));
     }
@@ -30,10 +28,10 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
-    public ResponseEntity<Result<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e){
-        log.warn("参数类型转换失败：{} = {}",e.getName(),e.getValue());
+    public ResponseEntity<Result<Void>> handleTypeMismatch(MethodArgumentTypeMismatchException e) {
+        log.warn("参数类型转换失败：{} = {}", e.getName(), e.getValue());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Result.fail(400,"参数 "+e.getName()+" 的格式不对"));
+                .body(Result.fail(400, "参数 " + e.getName() + " 的格式不对"));
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
@@ -54,7 +52,7 @@ public class GlobalExceptionHandler {
         log.warn("违反数据完整性约束: {}", detail);
         String msg = "数据不符合约束";
         if (detail != null && detail.contains("chk_slot_order")) {
-            msg = "开始时段必需小于结束时段";
+            msg = "开始时段必须小于结束时段";
         }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Result.fail(400, msg));
