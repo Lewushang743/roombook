@@ -7,9 +7,9 @@ import com.southwind.vo.ReservationVO;
 import java.util.List;
 
 public interface ReservationService {
-    ReservationVO create(CreateReservationRequest request);
+    ReservationVO create(CreateReservationRequest request, Long userId);
 
-    void cancel(Long id);
+    void cancel(Long id, Long userId);
 
     List<MyReservation> myReservations(Long userId);
 }

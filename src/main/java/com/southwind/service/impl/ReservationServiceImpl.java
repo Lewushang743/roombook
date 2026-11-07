@@ -40,9 +40,9 @@ public class ReservationServiceImpl implements ReservationService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public ReservationVO create(CreateReservationRequest request) {
-        if (request.getUserId() == null) {
-            throw new BizException(400, "用户不能为空");
+    public ReservationVO create(CreateReservationRequest request, Long userId) {
+        if (userId == null) {
+            throw new BizException(401, "请先登录");
         }
         if (request.getSeatId() == null) {
             throw new BizException(400, "座位不能为空");
@@ -80,7 +80,7 @@ public class ReservationServiceImpl implements ReservationService {
         }
 
         Reservation reservation = new Reservation();
-        reservation.setUserId(request.getUserId());
+        reservation.setUserId(userId);
         reservation.setSeatId(request.getSeatId());
         reservation.setBookDate(request.getBookDate());
         reservation.setStartSlot(request.getStartSlot());
@@ -95,7 +95,7 @@ public class ReservationServiceImpl implements ReservationService {
             slotOccupy.setSeatId(request.getSeatId());
             slotOccupy.setBookDate(request.getBookDate());
             slotOccupy.setReservationId(reservation.getId());
-            slotOccupy.setUserId(request.getUserId());
+            slotOccupy.setUserId(userId);
             slotOccupyMapper.insert(slotOccupy);
         }
 
@@ -118,10 +118,13 @@ public class ReservationServiceImpl implements ReservationService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public void cancel(Long id) {
+    public void cancel(Long id, Long userId) {
         Reservation reservation = reservationMapper.selectById(id);
         if (reservation == null) {
             throw new BizException(404, "预约不存在");
+        }
+        if (!reservation.getUserId().equals(userId)) {
+            throw new BizException(403, "无权操作别人的预约");
         }
         if ("CANCELLED".equals(reservation.getStatus())) {
             throw new BizException(400, "预约已经取消了");
@@ -137,7 +140,7 @@ public class ReservationServiceImpl implements ReservationService {
     @Override
     public List<MyReservation> myReservations(Long userId) {
         if (userId == null) {
-            throw new BizException(400, "userId 不能为空");
+            throw new BizException(401, "请先登录");
         }
         return reservationMapper.selectMyReservations(userId);
     }

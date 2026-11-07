@@ -1,12 +1,14 @@
 package com.southwind.controller;
 
 import com.southwind.common.Result;
+import com.southwind.common.SessionUtils;
 import com.southwind.dto.CreateReservationRequest;
 import com.southwind.service.ReservationService;
 import com.southwind.vo.MyReservation;
 import com.southwind.vo.ReservationVO;
 import org.springframework.web.bind.annotation.*;
 
+import javax.servlet.http.HttpSession;
 import java.util.List;
 
 @RestController
@@ -20,19 +22,21 @@ public class ReservationController {
     }
 
     @PostMapping
-    public Result<ReservationVO> create(@RequestBody CreateReservationRequest request) {
-        return Result.ok(reservationService.create(request));
+    public Result<ReservationVO> create(@RequestBody CreateReservationRequest request,
+                                        HttpSession session) {
+        Long userId = SessionUtils.currentUserId(session);
+        return Result.ok(reservationService.create(request, userId));
     }
 
     @DeleteMapping("/{id}")
-    public Result<Void> cancel(@PathVariable("id") Long id) {
-        reservationService.cancel(id);
+    public Result<Void> cancel(@PathVariable("id") Long id, HttpSession session) {
+        reservationService.cancel(id, SessionUtils.currentUserId(session));
         return Result.ok(null);
     }
 
     @GetMapping("/my")
     public Result<List<MyReservation>> myReservations(
-            @RequestParam(value = "userId", required = false) Long userId) {
-        return Result.ok(reservationService.myReservations(userId));
+            HttpSession session) {
+        return Result.ok(reservationService.myReservations(SessionUtils.currentUserId(session)));
     }
 }
