@@ -1,5 +1,3 @@
-const USER_ID = 1;
-
 const byId = id => document.getElementById(id);
 
 function todayISO() {
@@ -24,8 +22,61 @@ function showMsg(text, isErr) {
     el.className = 'msg ' + (isErr ? 'err' : 'ok');
 }
 
+function showLoginMsg(text, isErr) {
+    const el = byId('loginMsg');
+    el.textContent = text;
+    el.className = 'msg ' + (isErr ? 'err' : 'ok');
+}
+
+function showLogin() {
+    byId('loginPanel').classList.remove('hidden');
+    byId('mainPanel').classList.add('hidden');
+}
+
+function showMain() {
+    byId('loginPanel').classList.add('hidden');
+    byId('mainPanel').classList.remove('hidden');
+}
+
+function onUnauthorized() {
+    showLogin();
+    showLoginMsg('登录已失效，请重新登录', true);
+}
+
+async function login() {
+    const username = byId('username').value.trim();
+    const password = byId('password').value;
+
+    if (!username || !password) {
+        showLoginMsg('用户名和密码都不能为空', true);
+        return;
+    }
+
+    const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: username, password: password })
+    });
+    const body = await res.json();
+
+    if (body.code !== 0) {
+        showLoginMsg(body.msg, true);
+        return;
+    }
+
+    byId('password').value = '';
+    showLoginMsg('', false);
+    showMain();
+    await loadRooms();
+    await refreshAll();
+}
+
 async function loadRooms() {
     const res = await fetch('/api/rooms');
+    if (res.status === 401) {
+        onUnauthorized();
+        return;
+    }
     const body = await res.json();
     const sel = byId('roomId');
     sel.innerHTML = '';
@@ -40,6 +91,10 @@ async function loadSeats() {
         endSlot: byId('endSlot').value
     });
     const res = await fetch('/api/seats/available?' + params);
+    if (res.status === 401) {
+        onUnauthorized();
+        return;
+    }
     const body = await res.json();
     if (body.code !== 0) {
         showMsg(body.msg, true);
@@ -63,7 +118,11 @@ function renderSeats(seats) {
 }
 
 async function loadMyReservations() {
-    const res = await fetch('/api/reservations/my?userId=' + USER_ID);
+    const res = await fetch('/api/reservations/my');
+    if (res.status === 401) {
+        onUnauthorized();
+        return;
+    }
     const body = await res.json();
     if (body.code !== 0) {
         showMsg(body.msg, true);
@@ -110,7 +169,6 @@ async function refreshAll() {
 
 async function bookSeat(seatId) {
     const payload = {
-        userId: USER_ID,
         seatId: seatId,
         bookDate: byId('bookDate').value,
         startSlot: Number(byId('startSlot').value),
@@ -121,6 +179,10 @@ async function bookSeat(seatId) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
     });
+    if (res.status === 401) {
+        onUnauthorized();
+        return;
+    }
     const body = await res.json();
     if (body.code === 0) {
         showMsg('已预约：' + body.data.roomName + ' ' + body.data.seatNo + ' 号，'
@@ -133,6 +195,10 @@ async function bookSeat(seatId) {
 
 async function cancelReservation(id) {
     const res = await fetch('/api/reservations/' + id, { method: 'DELETE' });
+    if (res.status === 401) {
+        onUnauthorized();
+        return;
+    }
     const body = await res.json();
     if (body.code === 0) {
         showMsg('已取消预约', false);
@@ -141,6 +207,14 @@ async function cancelReservation(id) {
     }
     await refreshAll();
 }
+
+byId('loginBtn').onclick = login;
+byId('username').onkeydown = e => {
+    if (e.key === 'Enter') login();
+};
+byId('password').onkeydown = e => {
+    if (e.key === 'Enter') login();
+};
 
 byId('refresh').onclick = refreshAll;
 byId('roomId').onchange = refreshAll;
@@ -151,6 +225,16 @@ byId('bookDate').value = todayISO();
 fillSlots();
 
 (async () => {
+    const res = await fetch('/api/reservations/my');
+    if (res.status === 401) {
+        showLogin();
+        return;
+    }
+    const body = await res.json();
+    showMain();
     await loadRooms();
-    await refreshAll();
+    await loadSeats();
+    if (body.code === 0) {
+        renderMyReservations(body.data);
+    }
 })();
