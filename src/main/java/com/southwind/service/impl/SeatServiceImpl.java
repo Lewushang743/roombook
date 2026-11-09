@@ -1,6 +1,8 @@
 package com.southwind.service.impl;
 
 import com.southwind.common.BizException;
+import com.southwind.entity.Room;
+import com.southwind.mapper.RoomMapper;
 import com.southwind.mapper.SeatMapper;
 import com.southwind.service.SeatService;
 import com.southwind.vo.SeatAvailability;
@@ -13,13 +15,16 @@ import java.util.List;
 public class SeatServiceImpl implements SeatService {
 
     private final SeatMapper seatMapper;
+    private final RoomMapper roomMapper;
 
-    public SeatServiceImpl(SeatMapper seatMapper) {
+    public SeatServiceImpl(SeatMapper seatMapper, RoomMapper roomMapper) {
         this.seatMapper = seatMapper;
+        this.roomMapper = roomMapper;
     }
 
     @Override
-    public List<SeatAvailability> available(Long roomId, LocalDate bookDate, Integer startSlot, Integer endSlot) {
+    public List<SeatAvailability> available(Long roomId, LocalDate bookDate,
+                                            Integer startSlot, Integer endSlot) {
         if (roomId == null) {
             throw new BizException(400, "roomId 不能为空");
         }
@@ -32,6 +37,16 @@ public class SeatServiceImpl implements SeatService {
         if (startSlot >= endSlot) {
             throw new BizException(400, "开始时段必须小于结束时段");
         }
+
+        Room room = roomMapper.selectById(roomId);
+        if (room == null) {
+            throw new BizException(400, "房间不存在");
+        }
+        if (startSlot < room.getOpenSlot() || endSlot > room.getCloseSlot()) {
+            throw new BizException(400,
+                    "该房间开放时段是 " + room.getOpenSlot() + " 点到 " + room.getCloseSlot() + " 点");
+        }
+
         return seatMapper.selectAvailability(roomId, bookDate, startSlot, endSlot);
     }
 }
