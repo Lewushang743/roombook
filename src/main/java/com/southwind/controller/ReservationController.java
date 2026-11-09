@@ -34,6 +34,12 @@ public class ReservationController {
         return Result.ok(null);
     }
 
+    @PostMapping("/{id}/checkin")
+    public Result<Void> checkin(@PathVariable("id") Long id, HttpSession session) {
+        reservationService.checkin(id, SessionUtils.currentUserId(session));
+        return Result.ok(null);
+    }
+
     @GetMapping("/my")
     public Result<List<MyReservation>> myReservations(
             HttpSession session) {

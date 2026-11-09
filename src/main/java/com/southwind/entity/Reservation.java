@@ -21,4 +21,5 @@ public class Reservation {
     private String status;
     private LocalDateTime createTime;
     private LocalDateTime cancelTime;
+    private LocalDateTime checkInTime;
 }

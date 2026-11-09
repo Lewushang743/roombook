@@ -129,11 +129,50 @@ public class ReservationServiceImpl implements ReservationService {
         if ("CANCELLED".equals(reservation.getStatus())) {
             throw new BizException(400, "预约已经取消了");
         }
+        if (!"BOOKED".equals(reservation.getStatus())) {
+            throw new BizException(400, "只有未签到的预约可以取消");
+        }
 
         slotOccupyMapper.deleteByReservationId(id);
 
         reservation.setStatus("CANCELLED");
         reservation.setCancelTime(LocalDateTime.now());
+        reservationMapper.updateById(reservation);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void checkin(Long id, Long userId) {
+        Reservation reservation = reservationMapper.selectById(id);
+        if (reservation == null) {
+            throw new BizException(404, "预约不存在");
+        }
+        if (!reservation.getUserId().equals(userId)) {
+            throw new BizException(403, "无权操作别人的预约");
+        }
+        if ("CANCELLED".equals(reservation.getStatus())) {
+            throw new BizException(409, "该预约已取消");
+        }
+        if ("CHECKED_IN".equals(reservation.getStatus())) {
+            throw new BizException(409, "该预约已签到");
+        }
+
+        if (!reservation.getBookDate().equals(LocalDate.now())) {
+            throw new BizException(400, "只能签到当天的预约");
+        }
+
+        LocalDateTime startTime = reservation.getBookDate().atTime(reservation.getStartSlot(), 0);
+        LocalDateTime now = LocalDateTime.now();
+
+        if (now.isBefore(startTime.minusMinutes(15))) {
+            throw new BizException(400, "还没到签到时间，签到开放时间为预约开始前 15 分钟");
+        }
+        if (now.isAfter(startTime.plusMinutes(30))) {
+            throw new BizException(400, "已超过签到时间，该预约将被记为爽约");
+        }
+
+        reservation.setStatus("CHECKED_IN");
+        reservation.setCheckInTime(now);
         reservationMapper.updateById(reservation);
     }
 

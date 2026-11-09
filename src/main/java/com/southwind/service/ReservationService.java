@@ -11,5 +11,7 @@ public interface ReservationService {
 
     void cancel(Long id, Long userId);
 
+    void checkin(Long id, Long userId);
+
     List<MyReservation> myReservations(Long userId);
 }

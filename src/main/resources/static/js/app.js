@@ -143,21 +143,38 @@ function renderMyReservations(list) {
         return;
     }
 
+    const today = todayISO();
+
     list.forEach(item => {
         const row = document.createElement('div');
         row.className = 'my-item';
 
         const info = document.createElement('span');
-        info.textContent = item.roomName + ' · ' + item.seatNo + ' 号 · '
+        let text = item.roomName + ' · ' + item.seatNo + ' 号 · '
             + item.bookDate + ' · ' + item.startSlot + ':00 - ' + item.endSlot + ':00';
-
-        const btn = document.createElement('button');
-        btn.className = 'cancel';
-        btn.textContent = '取消';
-        btn.onclick = () => cancelReservation(item.id);
+        if (item.status === 'CHECKED_IN' && item.checkInTime) {
+            text = text + ' · 已签到 ' + item.checkInTime.slice(11, 16);
+        }
+        info.textContent = text;
 
         row.appendChild(info);
-        row.appendChild(btn);
+
+        if (item.status === 'BOOKED') {
+            if (item.bookDate === today) {
+                const checkBtn = document.createElement('button');
+                checkBtn.className = 'checkin';
+                checkBtn.textContent = '签到';
+                checkBtn.onclick = () => checkinReservation(item.id);
+                row.appendChild(checkBtn);
+            }
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.className = 'cancel';
+            cancelBtn.textContent = '取消';
+            cancelBtn.onclick = () => cancelReservation(item.id);
+            row.appendChild(cancelBtn);
+        }
+
         box.appendChild(row);
     });
 }
@@ -202,6 +219,23 @@ async function cancelReservation(id) {
     const body = await res.json();
     if (body.code === 0) {
         showMsg('已取消预约', false);
+    } else {
+        showMsg(body.msg, true);
+    }
+    await refreshAll();
+}
+
+async function checkinReservation(id) {
+    const res = await fetch('/api/reservations/' + id + '/checkin', {
+        method: 'POST'
+    });
+    if (res.status === 401) {
+        onUnauthorized();
+        return;
+    }
+    const body = await res.json();
+    if (body.code === 0) {
+        showMsg('签到成功', false);
     } else {
         showMsg(body.msg, true);
     }
