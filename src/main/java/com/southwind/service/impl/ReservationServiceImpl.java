@@ -1,5 +1,6 @@
 package com.southwind.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.southwind.common.BizException;
 import com.southwind.common.ReservationStatus;
 import com.southwind.dto.CreateReservationRequest;
@@ -62,6 +63,12 @@ public class ReservationServiceImpl implements ReservationService {
         }
         if (request.getBookDate().isAfter(LocalDate.now().plusDays(7))) {
             throw new BizException(400, "只能预约未来 7 天内的座位");
+        }
+        // 日期是今天，不代表这个时段还没开始。今天的预约要精确到格。
+        if (request.getBookDate().equals(LocalDate.now())
+                && LocalDateTime.now().isAfter(
+                request.getBookDate().atTime(request.getStartSlot(), 0))) {
+            throw new BizException(400, "该时段已经开始，无法预约");
         }
 
         // 这两次查询不是为了校验，是为了给返回的 VO 填 seatNo 和 roomName；
@@ -134,11 +141,24 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BizException(400, "只有未签到的预约可以取消");
         }
 
-        slotOccupyMapper.deleteByReservationId(id);
+        // 时段一开始就不能取消：座位从那一刻起已经被占住，取消释放不了已经过去的时间，
+        // 对别人也没有价值。开始之后只剩两条路——签到，或者等定时任务转 NO_SHOW。
+        LocalDateTime startTime = reservation.getBookDate().atTime(reservation.getStartSlot(), 0);
+        if (LocalDateTime.now().isAfter(startTime)) {
+            throw new BizException(400, "预约时段已开始，无法取消");
+        }
 
-        reservation.setStatus(ReservationStatus.CANCELLED.name());
-        reservation.setCancelTime(LocalDateTime.now());
-        reservationMapper.updateById(reservation);
+        int affected = reservationMapper.update(null,
+                new LambdaUpdateWrapper<Reservation>()
+                        .eq(Reservation::getId, id)
+                        .eq(Reservation::getStatus, ReservationStatus.BOOKED.name())
+                        .set(Reservation::getStatus, ReservationStatus.CANCELLED.name())
+                        .set(Reservation::getCancelTime, LocalDateTime.now()));
+        if (affected == 0) {
+            throw new BizException(409, "该预约状态已变化，请刷新后重试");
+        }
+
+        slotOccupyMapper.deleteByReservationId(id);
     }
 
     @Override
@@ -172,9 +192,15 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BizException(400, "已超过签到时间，该预约将被记为爽约");
         }
 
-        reservation.setStatus(ReservationStatus.CHECKED_IN.name());
-        reservation.setCheckInTime(now);
-        reservationMapper.updateById(reservation);
+        int affected = reservationMapper.update(null,
+                new LambdaUpdateWrapper<Reservation>()
+                        .eq(Reservation::getId, id)
+                        .eq(Reservation::getStatus, ReservationStatus.BOOKED.name())
+                        .set(Reservation::getStatus, ReservationStatus.CHECKED_IN.name())
+                        .set(Reservation::getCheckInTime, now));
+        if (affected == 0) {
+            throw new BizException(409, "该预约状态已变化，请刷新后重试");
+        }
     }
 
     @Override
