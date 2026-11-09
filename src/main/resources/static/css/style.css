@@ -21,3 +21,7 @@ button:hover { background: #B5D4F4; }
 .hidden { display: none; }
 .my-item button.checkin { border-color: #3B6D11; background: #EAF3DE; color: #27500A; padding: 3px 12px; font-size: 12px; }
 .my-item button.checkin:hover { background: #C0DD97; }
+.my-item button:disabled { opacity: 0.4; cursor: not-allowed; }
+.my-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.status-tag { font-size: 12px; padding: 3px 10px; border-radius: 6px; }
+.status-tag.done { border: 1px solid #3B6D11; background: #EAF3DE; color: #27500A; }

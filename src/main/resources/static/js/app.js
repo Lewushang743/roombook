@@ -150,31 +150,40 @@ function renderMyReservations(list) {
         row.className = 'my-item';
 
         const info = document.createElement('span');
-        let text = item.roomName + ' · ' + item.seatNo + ' 号 · '
+        info.textContent = item.roomName + ' · ' + item.seatNo + ' 号 · '
             + item.bookDate + ' · ' + item.startSlot + ':00 - ' + item.endSlot + ':00';
-        if (item.status === 'CHECKED_IN' && item.checkInTime) {
-            text = text + ' · 已签到 ' + item.checkInTime.slice(11, 16);
-        }
-        info.textContent = text;
 
-        row.appendChild(info);
+        const actions = document.createElement('div');
+        actions.className = 'my-actions';
 
         if (item.status === 'BOOKED') {
+            const checkBtn = document.createElement('button');
+            checkBtn.className = 'checkin';
+            checkBtn.textContent = '签到';
             if (item.bookDate === today) {
-                const checkBtn = document.createElement('button');
-                checkBtn.className = 'checkin';
-                checkBtn.textContent = '签到';
                 checkBtn.onclick = () => checkinReservation(item.id);
-                row.appendChild(checkBtn);
+            } else {
+                checkBtn.disabled = true;
+                checkBtn.title = '只能签到当天的预约';
             }
+            actions.appendChild(checkBtn);
 
             const cancelBtn = document.createElement('button');
             cancelBtn.className = 'cancel';
             cancelBtn.textContent = '取消';
             cancelBtn.onclick = () => cancelReservation(item.id);
-            row.appendChild(cancelBtn);
+            actions.appendChild(cancelBtn);
+        } else {
+            const tag = document.createElement('span');
+            tag.className = 'status-tag done';
+            tag.textContent = item.checkInTime
+                ? '已签到 ' + item.checkInTime.slice(11, 16)
+                : '已签到';
+            actions.appendChild(tag);
         }
 
+        row.appendChild(info);
+        row.appendChild(actions);
         box.appendChild(row);
     });
 }
