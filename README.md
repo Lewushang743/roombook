@@ -10,7 +10,7 @@
 
 一，确认 MySQL 服务已启动（服务名 MySQL80）。
 
-二，`db/schema.sql` 是**项目根目录下的源码文件**，用 Navicat 打开执行，不是 MySQL 自带的文件。它会建库、建四张表、插入两个自习室和 24 个座位。
+二，`db/schema.sql` 是**项目根目录下的源码文件**，用 Navicat 打开执行，不是 MySQL 自带的文件。它会建库、建五张表（含 `user`）、插入两个自习室和 24 个座位。
 
 如果改用命令行：`mysql --default-character-set=utf8mb4 -u root -p < db/schema.sql`。文件含中文注释，客户端字符集不是 utf8mb4 时中文会变乱码，建出来的表注释和房间名都是错的——`source` 命令本身没限制，问题在客户端连接的字符集。
 
@@ -24,20 +24,27 @@
 
 快速概览用，完整的请求体、参数约束和错误码以 Apifox 里的接口定义或 Controller 源码为准。
 
-- `GET /api/rooms` —— 房间列表
+除登录和房间列表外，其余端点都要求已登录——`LoginInterceptor` 拦 `/api/**`，排除 `/api/auth/login` 和 `/api/rooms`；未登录一律 401。
+
+- `POST /api/auth/login` —— 登录（公开）。请求体 `username`、`password`，成功后把 `userId` 和 `username` 写进 Session，响应头下发 `JSESSIONID`
+- `GET /api/rooms` —— 房间列表（公开）
 - `GET /api/seats/available` —— 参数 `roomId`、`bookDate`、`startSlot`、`endSlot`，返回该房间每个座位在这几个时间格内是否可约
-- `POST /api/reservations` —— 建预约，请求体五个字段：`userId`、`seatId`、`bookDate`、`startSlot`、`endSlot`
-- `DELETE /api/reservations/{id}` —— 取消预约
-- `GET /api/reservations/my` —— 参数 `userId`，返回该用户当前有效的预约
+- `POST /api/reservations` —— 建预约，请求体四个字段：`seatId`、`bookDate`、`startSlot`、`endSlot`。**没有 `userId`**，身份从会话取，DTO 里也没有这个字段，客户端传了会被 Jackson 直接丢弃
+- `DELETE /api/reservations/{id}` —— 取消预约。只有 `BOOKED` 状态能取消（已签到的会被拒），不是自己的返回 403
+- `POST /api/reservations/{id}/checkin` —— 签到，把 `BOOKED` 改成 `CHECKED_IN` 并写 `check_in_time`。窗口是「预约开始前 15 分钟到开始后 30 分钟」，且必须是当天
+- `GET /api/reservations/my` —— **无参数**，从会话取 `userId`，返回该用户 `BOOKED` 和 `CHECKED_IN` 的预约
 
 ## 表结构（摘要）
 
-四张表的关系：`room` 1 对多 `seat`，`seat` 1 对多 `reservation`，`reservation` 1 对多 `slot_occupy`。
+五张表。关系：`user` 1 对多 `reservation`；`room` 1 对多 `seat`；`seat` 1 对多 `reservation`；`reservation` 1 对多 `slot_occupy`。
+
+`user` —— 登录账号。`username` 唯一（`uk_username`），`password_hash` 存 BCrypt 密文（`$2a$10$` 开头、60 字符），**不存明文**。初始账号由 `DataInitializer` 在启动时插入，上线前必须删掉那个类。
+
 `room` —— 自习室。`open_slot` 到 `close_slot` 是每天开放的时间格范围。约束 `chk_room_slot_order(open_slot < close_slot)`。
 
 `seat` —— 座位。`seat_no` 只在所属房间内唯一（房间 A 和房间 B 都有 1 号座），所以唯一键是 `uk_room_seat(room_id, seat_no)`，不是 `seat_no` 单列。这也是 `slot_occupy.seat_id` 存的是 `seat.id` 而不是 `seat_no` 的原因——`seat_no` 单列不唯一，指不到具体座位。
 
-`reservation` —— 一次预约。存区间 `start_slot`、`end_slot` 表示意图。`status` 共六个取值：`BOOKED`、`CHECKED_IN`、`TEMP_LEFT`、`COMPLETED`、`NO_SHOW`、`CANCELLED`，业务上目前只用到 `BOOKED`（预约成功）和 `CANCELLED`（已取消）两个。约束 `chk_slot_order(start_slot < end_slot)`。索引两个：`idx_seat_date(seat_id, book_date)` 给选座查询用；`idx_user_status_date(user_id, status, book_date, start_slot)` 给「我的预约」用——后者的列顺序让 `where user_id = ? and status = ? order by book_date, start_slot` 连排序一起走索引，不产生 filesort。
+`reservation` —— 一次预约。存区间 `start_slot`、`end_slot` 表示意图。`status` 共六个取值：`BOOKED`、`CHECKED_IN`、`TEMP_LEFT`、`COMPLETED`、`NO_SHOW`、`CANCELLED`，业务上目前流转到的有三个：`BOOKED`（预约成功）、`CHECKED_IN`（已签到）、`CANCELLED`（已取消），另外三个仍是空壳。另有两列时间戳，都可空：`cancel_time` 在取消时写，`check_in_time` 在签到时写。约束 `chk_slot_order(start_slot < end_slot)`。索引两个：`idx_seat_date(seat_id, book_date)` 给选座查询用；`idx_user_status_date(user_id, status, book_date, start_slot)` 给「我的预约」用——后者的列顺序让 `where user_id = ? and status = ? order by book_date, start_slot` 连排序一起走索引，不产生 filesort。
 
 `slot_occupy` —— 占用的时间格，一格一行。**两条唯一索引对应两条业务规则**：`uk_seat_date_slot(seat_id, book_date, slot_code)` 管「一个座位这一格只能被一个人占」，`uk_user_date_slot(user_id, book_date, slot_code)` 管「一个人这一格只能占一个座位」。读 schema 时看到两个唯一键，要自己推理哪个对哪条规则，这里替你写死。另有一个普通索引 `idx_reservation(reservation_id)`，专给取消时那句 `delete ... where reservation_id = ?` 用，没有它每次取消都是全表扫。
 
@@ -89,13 +96,15 @@
 
 `SeatService` 不做 DTO，和 `ReservationService.create` 不同：后者接的是实体，实体里有 `id`、`status`、`createTime` 三个客户端不该填的字段，必须用 DTO 挡掉；前者接的是四个 `@RequestParam`，参数名在注解里就写死了，客户端多传什么都绑不上。**没有多余字段要挡，就不需要 DTO。**
 
-同时把三种数据形状分开：`entity` 对应表的一行、`dto` 对应进来的一次请求、`vo` 对应出去的一次响应。**Entity 不穿过 HTTP 边界**，Controller 的参数和返回值里都不出现它。现在四个响应类型全是 VO：`RoomVO`、`ReservationVO`、`SeatAvailability`、`MyReservation`。
+同时把三种数据形状分开：`entity` 对应表的一行、`dto` 对应进来的一次请求、`vo` 对应出去的一次响应。**Entity 不穿过 HTTP 边界**，Controller 的参数和返回值里都不出现它。现在五个响应类型全是 VO：`RoomVO`、`ReservationVO`、`SeatAvailability`、`MyReservation`、`LoginVO`。
+
+`LoginVO` 只有 `userId` 和 `username` 两个字段。登录成功不能返回 `User` 实体，它身上有 `password_hash`——靠“记得把它置空”保安全，忘一次就泄露；两个字段的 VO 从类型上就带不出密码。`RoomVO` 那种隔离是预防性的，`LoginVO` 这种是必要的，两者的区别在这里。
 
 其中 `RoomVO` 与 `Room` 实体字段完全一致，这是**预期的预防性隔离，不是失误**：它的作用是在 `room` 表将来加列（楼层、容量、是否可预约）时，前端契约保持不变。代价是它现在看上去像个复制品——但删掉它，将来加列就会直接泄漏进接口响应。
 
 `ReservationVO` 与实体有三处差异，这三处差异才是它存在的理由：
 
-一是**不带 `userId`**——由服务端从请求里取，回显没有意义；将来 `userId` 由登录会话决定之后，回显它还等于把内部标识暴露给前端。
+一是**不带 `userId`**——它由服务端从会话里取，回显没有意义；更实际的理由是，一旦回显，前端就会开始依赖它，那就又埋回了“客户端传 userId”的坑。
 
 二是**多出 `seatNo` 和 `roomName`**——这两列 `reservation` 表里都没有，是从 `seat` 和 `room` join 出来的。加这两个字段之前，前端创建成功后只能拿请求参数里的 `seatNo` 去拼提示（`'已预约 ' + seatNo + ' 号'`），等于让前端替服务端补它没返回的数据；换一个调用方（Apifox 手测、将来的小程序）就拿不到座位号了。**这是「接口的读者是前端代码，不是用户」这条原则的反例，也是 VO 字段必须允许和实体对不上的具体原因。** 如果 VO 只是照抄实体，它才真的是复制品。
 
@@ -115,12 +124,12 @@
 
 ## 当前限制
 
-这一节写的是已知缺口，不是没被发现的问题。都在 MVP 边界之外，按补起来的优先级排。
+这一节写的是已知缺口，不是没被发现的问题。按补起来的优先级排。
 
-**没有登录，`userId` 由客户端在请求体里传。** 客户端可以把 `userId` 填成任意值建预约，服务端不做身份验证。这是这个项目最明显的缺口。补法是引入 `user` 表加 Session 登录，`create` 时从会话取 `userId`，把 DTO 里这个字段删掉。`ReservationVO` 故意不带 `userId`，就是为了将来换数据来源时前端感知不到变化。
-
-**因为没有登录，取消预约没有归属校验。** `DELETE /api/reservations/{id}` 只要 id 存在且状态是 `BOOKED` 就执行，不判断这条预约是不是调用者的。补法和上一条同源——拿到会话里的 `userId` 之后加一句归属比对，不匹配返回 403。
+**并发下签到与取消会互相覆盖。** 两个请求同时进来，都读到 `status = BOOKED`、都通过状态检查，然后一个改 `CHECKED_IN`、一个删占用行改 `CANCELLED`，最后写的赢，中间那一次操作凭空消失。放大这个问题的是 `reservationMapper.updateById(reservation)` 会重写整行所有列——对象是从库里查出来的、字段全非 null，两个请求各拿一份完整快照去覆盖。补法是条件更新（`update ... where id = ? and status = 'BOOKED'`）或者乐观锁。单机演示碰不到，但真实并发下这是漏洞。
 
 **只能本地跑，没有部署，没有自动化测试。** 没有 Dockerfile、没有 CI、`pom.xml` 里 `spring-boot-maven-plugin` 仍是 `<skip>true</skip>` 所以打不出可运行 jar；测试只有一个验证上下文能启动的空壳。这些不影响本地演示，但决定了它验证的是设计判断，不是工程交付能力。
 
-其余明确未做：外键约束、数据库迁移（Flyway 之类）、分页、签到与暂离的状态流转、OpenAPI 接口文档、前端时段跟随房间开放时间、日志按环境分 profile、时间来源改为注入 `Clock`。
+**没有历史预约。** `selectMyReservations` 只查 `BOOKED` 和 `CHECKED_IN`，取消的、爽约的查不到。真实系统一定有“我的历史”。
+
+其余明确未做：数据库迁移（Flyway 之类）、分页、暂离（`TEMP_LEFT`）与完成（`COMPLETED`）、超时未签到自动释放（需要定时任务）、OpenAPI 接口文档、前端时段跟随房间开放时间、日志按环境分 profile、时间来源改为注入 `Clock`、签到窗口的 15/30 分钟从配置读而不是写死在代码里、状态值的判断条件里 SQL 那份 `in ('BOOKED','CHECKED_IN')` 枚举管不到。
