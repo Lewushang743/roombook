@@ -1,6 +1,7 @@
 package com.southwind.service.impl;
 
 import com.southwind.common.BizException;
+import com.southwind.common.ReservationStatus;
 import com.southwind.dto.CreateReservationRequest;
 import com.southwind.entity.Reservation;
 import com.southwind.entity.Room;
@@ -85,7 +86,7 @@ public class ReservationServiceImpl implements ReservationService {
         reservation.setBookDate(request.getBookDate());
         reservation.setStartSlot(request.getStartSlot());
         reservation.setEndSlot(request.getEndSlot());
-        reservation.setStatus("BOOKED");
+        reservation.setStatus(ReservationStatus.BOOKED.name());
         reservation.setCreateTime(LocalDateTime.now());
         reservationMapper.insert(reservation);
 
@@ -126,16 +127,16 @@ public class ReservationServiceImpl implements ReservationService {
         if (!reservation.getUserId().equals(userId)) {
             throw new BizException(403, "无权操作别人的预约");
         }
-        if ("CANCELLED".equals(reservation.getStatus())) {
+        if (ReservationStatus.CANCELLED.name().equals(reservation.getStatus())) {
             throw new BizException(400, "预约已经取消了");
         }
-        if (!"BOOKED".equals(reservation.getStatus())) {
+        if (!ReservationStatus.BOOKED.name().equals(reservation.getStatus())) {
             throw new BizException(400, "只有未签到的预约可以取消");
         }
 
         slotOccupyMapper.deleteByReservationId(id);
 
-        reservation.setStatus("CANCELLED");
+        reservation.setStatus(ReservationStatus.CANCELLED.name());
         reservation.setCancelTime(LocalDateTime.now());
         reservationMapper.updateById(reservation);
     }
@@ -150,10 +151,10 @@ public class ReservationServiceImpl implements ReservationService {
         if (!reservation.getUserId().equals(userId)) {
             throw new BizException(403, "无权操作别人的预约");
         }
-        if ("CANCELLED".equals(reservation.getStatus())) {
+        if (ReservationStatus.CANCELLED.name().equals(reservation.getStatus())) {
             throw new BizException(409, "该预约已取消");
         }
-        if ("CHECKED_IN".equals(reservation.getStatus())) {
+        if (ReservationStatus.CHECKED_IN.name().equals(reservation.getStatus())) {
             throw new BizException(409, "该预约已签到");
         }
 
@@ -171,7 +172,7 @@ public class ReservationServiceImpl implements ReservationService {
             throw new BizException(400, "已超过签到时间，该预约将被记为爽约");
         }
 
-        reservation.setStatus("CHECKED_IN");
+        reservation.setStatus(ReservationStatus.CHECKED_IN.name());
         reservation.setCheckInTime(now);
         reservationMapper.updateById(reservation);
     }
