@@ -240,7 +240,8 @@ public class ReservationServiceImpl implements ReservationService {
                         noShow++;
                     }
                 }
-            } else if (now.isAfter(endTime)) {
+            } else if (ReservationStatus.CHECKED_IN.name().equals(r.getStatus())
+                    && now.isAfter(endTime)) {
                 // CHECKED_IN 没有单独的"结束"标记，只能按时间判断。
                 int affected = reservationMapper.update(null,
                         new LambdaUpdateWrapper<Reservation>()

@@ -6,8 +6,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 定时任务的入口，只管"什么时候跑"。
- * 业务放在 ReservationService 里：@Transactional 只有被外部调用才生效，
- * 写在同一个类的另一个方法上等于没写。
+ * 业务放 ReservationService 里，是为了：换触发方式（cron→手动/消息）时不动业务、
+ * 手动补数据时能复用同一个方法、以及能不依赖调度机制单独测。
  */
 @Component
 public class ReservationScheduler {
