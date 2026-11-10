@@ -13,5 +13,8 @@ public interface ReservationService {
 
     void checkin(Long id, Long userId);
 
+    /** 定时任务用：把已开始的未签到预约转 NO_SHOW，把已结束的签到预约转 COMPLETED。 */
+    void expireAndComplete();
+
     List<MyReservation> myReservations(Long userId);
 }

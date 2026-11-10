@@ -1,5 +1,6 @@
 package com.southwind.service.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.southwind.common.BizException;
 import com.southwind.common.ReservationStatus;
@@ -15,6 +16,7 @@ import com.southwind.mapper.SlotOccupyMapper;
 import com.southwind.service.ReservationService;
 import com.southwind.vo.MyReservation;
 import com.southwind.vo.ReservationVO;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
+@Slf4j
 public class ReservationServiceImpl implements ReservationService {
 
     private final ReservationMapper reservationMapper;
@@ -200,6 +203,58 @@ public class ReservationServiceImpl implements ReservationService {
                         .set(Reservation::getCheckInTime, now));
         if (affected == 0) {
             throw new BizException(409, "该预约状态已变化，请刷新后重试");
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void expireAndComplete() {
+        LocalDateTime now = LocalDateTime.now();
+        // 只扫 BOOKED / CHECKED_IN 且日期不晚于今天的行：未来日期的预约不可能过期。
+        List<Reservation> candidates = reservationMapper.selectList(
+                new LambdaQueryWrapper<Reservation>()
+                        .in(Reservation::getStatus,
+                                ReservationStatus.BOOKED.name(),
+                                ReservationStatus.CHECKED_IN.name())
+                        .le(Reservation::getBookDate, LocalDate.now()));
+
+        int noShow = 0;
+        int completed = 0;
+        for (Reservation r : candidates) {
+            LocalDateTime startTime = r.getBookDate().atTime(r.getStartSlot(), 0);
+            LocalDateTime endTime = r.getBookDate().atTime(r.getEndSlot(), 0);
+
+            if (ReservationStatus.BOOKED.name().equals(r.getStatus())) {
+                // 开始后 30 分钟还没签到就是爽约。昨天的记录 startTime 是昨天，这个判断必然成立，
+                // 所以不需要单独判日期。
+                if (now.isAfter(startTime.plusMinutes(30))) {
+                    // 带 where status=BOOKED：这一分钟里用户可能刚好签到成功，不能覆盖。
+                    int affected = reservationMapper.update(null,
+                            new LambdaUpdateWrapper<Reservation>()
+                                    .eq(Reservation::getId, r.getId())
+                                    .eq(Reservation::getStatus, ReservationStatus.BOOKED.name())
+                                    .set(Reservation::getStatus, ReservationStatus.NO_SHOW.name()));
+                    if (affected > 0) {
+                        // 爽约意味着座位要让出来，占用行留着这一格永远被别人订不了。
+                        slotOccupyMapper.deleteByReservationId(r.getId());
+                        noShow++;
+                    }
+                }
+            } else if (now.isAfter(endTime)) {
+                // CHECKED_IN 没有单独的"结束"标记，只能按时间判断。
+                int affected = reservationMapper.update(null,
+                        new LambdaUpdateWrapper<Reservation>()
+                                .eq(Reservation::getId, r.getId())
+                                .eq(Reservation::getStatus, ReservationStatus.CHECKED_IN.name())
+                                .set(Reservation::getStatus, ReservationStatus.COMPLETED.name()));
+                if (affected > 0) {
+                    // 完成的不删占用：座位确实被用过，删了就查不出这天的这一格归谁。
+                    completed++;
+                }
+            }
+        }
+        if (noShow > 0 || completed > 0) {
+            log.info("[定时任务] 爽约 {} 条，完成 {} 条", noShow, completed);
         }
     }
 
