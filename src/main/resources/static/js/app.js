@@ -175,10 +175,15 @@ function renderMyReservations(list) {
             actions.appendChild(cancelBtn);
         } else {
             const tag = document.createElement('span');
-            tag.className = 'status-tag done';
-            tag.textContent = item.checkInTime
-                ? '已签到 ' + item.checkInTime.slice(11, 16)
-                : '已签到';
+            const look = {
+                CHECKED_IN: ['done', item.checkInTime ? '已签到 ' + item.checkInTime.slice(11, 16) : '已签到'],
+                COMPLETED: ['done', '已完成'],
+                NO_SHOW: ['warn', '已爽约'],
+                CANCELLED: ['expired', '已取消'],
+                TEMP_LEFT: ['expired', '暂离中']
+            }[item.status] || ['expired', item.status];
+            tag.className = 'status-tag ' + look[0];
+            tag.textContent = look[1];
             actions.appendChild(tag);
         }
 

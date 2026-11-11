@@ -25,3 +25,5 @@ button:hover { background: #B5D4F4; }
 .my-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .status-tag { font-size: 12px; padding: 3px 10px; border-radius: 6px; }
 .status-tag.done { border: 1px solid #3B6D11; background: #EAF3DE; color: #27500A; }
+.status-tag.expired { border: 1px solid #C9C9C9; background: #F2F2F2; color: #6B6B6B; }
+.status-tag.warn { border: 1px solid #E5A5A5; background: #FDECEC; color: #A12626; }

@@ -14,7 +14,6 @@
              join seat s on s.id = r.seat_id
              join room rm on rm.id = s.room_id
     where r.user_id = #{userId}
-      and r.status in ('BOOKED', 'CHECKED_IN')
-    order by r.book_date, r.start_slot
+    order by r.book_date desc, r.start_slot desc
 </select>
 </mapper>
