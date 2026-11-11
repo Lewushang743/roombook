@@ -127,6 +127,30 @@ public class ReservationServiceImpl implements ReservationService {
         return vo;
     }
 
+    /**
+     * 只有 BOOKED 能签到或取消。其余五个状态各有各的说法，一个不落。
+     * switch 语句不检查是否穷尽枚举，所以最后必须 default 兜底——
+     * 少写一个 case 不会报错，会静默走出去被当成合法状态放行。
+     */
+    private void requireBooked(Reservation reservation) {
+        switch (ReservationStatus.valueOf(reservation.getStatus())) {
+            case BOOKED:
+                return;
+            case CANCELLED:
+                throw new BizException(409, "该预约已取消");
+            case CHECKED_IN:
+                throw new BizException(409, "该预约已签到");
+            case NO_SHOW:
+                throw new BizException(409, "该预约已爽约");
+            case COMPLETED:
+                throw new BizException(409, "该预约已完成");
+            case TEMP_LEFT:
+                throw new BizException(409, "该预约已暂离");
+            default:
+                throw new BizException(500, "该预约状态异常：" + reservation.getStatus());
+        }
+    }
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void cancel(Long id, Long userId) {
@@ -137,13 +161,7 @@ public class ReservationServiceImpl implements ReservationService {
         if (!reservation.getUserId().equals(userId)) {
             throw new BizException(403, "无权操作别人的预约");
         }
-        if (ReservationStatus.CANCELLED.name().equals(reservation.getStatus())) {
-            throw new BizException(400, "预约已经取消了");
-        }
-        if (!ReservationStatus.BOOKED.name().equals(reservation.getStatus())) {
-            throw new BizException(400, "只有未签到的预约可以取消");
-        }
-
+        requireBooked(reservation);
         // 时段一开始就不能取消：座位从那一刻起已经被占住，取消释放不了已经过去的时间，
         // 对别人也没有价值。开始之后只剩两条路——签到，或者等定时任务转 NO_SHOW。
         LocalDateTime startTime = reservation.getBookDate().atTime(reservation.getStartSlot(), 0);
@@ -174,12 +192,7 @@ public class ReservationServiceImpl implements ReservationService {
         if (!reservation.getUserId().equals(userId)) {
             throw new BizException(403, "无权操作别人的预约");
         }
-        if (ReservationStatus.CANCELLED.name().equals(reservation.getStatus())) {
-            throw new BizException(409, "该预约已取消");
-        }
-        if (ReservationStatus.CHECKED_IN.name().equals(reservation.getStatus())) {
-            throw new BizException(409, "该预约已签到");
-        }
+        requireBooked(reservation);
 
         if (!reservation.getBookDate().equals(LocalDate.now())) {
             throw new BizException(400, "只能签到当天的预约");
