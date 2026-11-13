@@ -241,7 +241,9 @@ public class ReservationServiceImpl implements ReservationService {
                 // 开始后 30 分钟还没签到就是爽约。昨天的记录 startTime 是昨天，这个判断必然成立，
                 // 所以不需要单独判日期。
                 if (now.isAfter(startTime.plusMinutes(30))) {
-                    // 带 where status=BOOKED：这一分钟里用户可能刚好签到成功，不能覆盖。
+                    // 带 where status=BOOKED：防的是任务自己重复执行——多实例部署、上一轮没跑完、
+                    // 手动触发补数据。签到和爽约用的是同一个边界（开始 + 30 分钟），签到窗口关上的
+                    // 那一刻才是爽约判定的起点，中间没有重叠期，所以这里挡的不是用户。
                     int affected = reservationMapper.update(null,
                             new LambdaUpdateWrapper<Reservation>()
                                     .eq(Reservation::getId, r.getId())
