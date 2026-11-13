@@ -5,19 +5,20 @@ import com.southwind.entity.User;
 import com.southwind.mapper.UserMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 
 /**
- * 本地开发的初始账号初始化。
- * 只在 user 表里没有 DEFAULT_USERNAME 这个用户名时插入一条，已有就什么都不做（重启不会重复插）。*
- * 注意：这是本地/演示用的代码，真实项目不能有默认账号和默认密码。
- * 上线前必须删掉这个类，或改成从配置、环境变量读取。
+ * 本地开发的初始账号初始化，只在 dev 环境下生效。
+ * 只在 user 表里没有 DEFAULT_USERNAME 这个用户名时插入一条，已有就什么都不做（重启不会重复插）。
+ * 上线时用 --spring.profiles.active=prod 启动，这个类不会被加载。
  */
 @Slf4j
 @Component
+@Profile("dev")
 public class DataInitializer implements CommandLineRunner {
 
     private static final String DEFAULT_USERNAME = "student01";
@@ -45,7 +46,7 @@ public class DataInitializer implements CommandLineRunner {
         user.setCreateTime(LocalDateTime.now());
         userMapper.insert(user);
 
-        log.warn("已插入初始账号 {} / {} —— 仅用于本地开发，上线前必须删除",
+        log.warn("已插入初始账号 {} / {} —— 仅用于本地开发，上线时用 prod profile 启动即可关闭",
                 DEFAULT_USERNAME, DEFAULT_PASSWORD);
     }
 }

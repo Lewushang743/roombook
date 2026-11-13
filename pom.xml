@@ -111,7 +111,6 @@
                 <version>${spring-boot.version}</version>
                 <configuration>
                     <mainClass>com.southwind.RoombookApplication</mainClass>
-                    <skip>true</skip>
                 </configuration>
                 <executions>
                     <execution>
