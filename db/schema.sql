@@ -24,6 +24,15 @@ create table seat (
                       constraint fk_seat_room foreign key (room_id) references room (id)
 ) engine=InnoDB default charset=utf8mb4;
 
+create table user (
+                      id            bigint       not null auto_increment,
+                      username      varchar(50)  not null comment '登录名',
+                      password_hash varchar(100) not null comment 'BCrypt 密文，60 字符，留 100 是为了将来换加密算法',
+                      create_time   datetime     not null comment '创建时间',
+                      primary key (id),
+                      unique key uk_username (username)
+) engine=InnoDB default charset=utf8mb4;
+
 create table reservation (
                              id            bigint      not null auto_increment,
                              user_id       bigint      not null comment '预约人',
@@ -40,7 +49,8 @@ create table reservation (
                              key idx_user_status_date (user_id, status, book_date, start_slot),
                              constraint chk_slot_order check ( start_slot < end_slot ),
                              constraint chk_status check ( status in ('BOOKED','CHECKED_IN','TEMP_LEFT','COMPLETED','NO_SHOW','CANCELLED') ),
-                             constraint fk_reservation_seat foreign key (seat_id) references seat (id)
+                             constraint fk_reservation_seat foreign key (seat_id) references seat (id),
+                             constraint fk_reservation_user foreign key (user_id) references user (id)
 ) engine=InnoDB default charset=utf8mb4;
 
 create table slot_occupy (
@@ -55,7 +65,7 @@ create table slot_occupy (
                              unique key uk_user_date_slot (user_id, book_date, slot_code),
                              key idx_reservation (reservation_id),
                              constraint fk_slot_occupy_reservation foreign key (reservation_id) references reservation (id)
-) engine=InnoDB default charset utf8mb4;
+) engine=InnoDB default charset=utf8mb4;
 
 insert into room(name, location, open_slot, close_slot) values
                                                             ('图书馆自习室A', '图书馆3层东', 8, 22),
