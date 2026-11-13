@@ -28,4 +28,14 @@ public class AuthController {
         session.setAttribute("username", vo.getUsername());
         return Result.ok(vo);
     }
+
+    /**
+     * 退出登录。invalidate 让整个会话作废，不是只清掉那两个属性——
+     * 只清属性的话 Session 对象还活着，会话 ID 还能用。
+     */
+    @PostMapping("/logout")
+    public Result<Void> logout(HttpSession session) {
+        session.invalidate();
+        return Result.ok(null);
+    }
 }

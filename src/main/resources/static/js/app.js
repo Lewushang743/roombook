@@ -267,6 +267,8 @@ byId('password').onkeydown = e => {
     if (e.key === 'Enter') login();
 };
 
+byId('logoutBtn').onclick = logout;
+
 byId('refresh').onclick = refreshAll;
 byId('roomId').onchange = refreshAll;
 byId('bookDate').onchange = refreshAll;
@@ -274,6 +276,11 @@ byId('startSlot').onchange = refreshAll;
 byId('endSlot').onchange = refreshAll;
 byId('bookDate').value = todayISO();
 fillSlots();
+
+async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST' });
+    location.reload();
+}
 
 (async () => {
     const res = await fetch('/api/reservations/my');
