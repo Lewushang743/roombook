@@ -16,7 +16,11 @@
 
 三，改 `src/main/resources/application.yml` 里的连接信息（url、username、password）。
 
-四，在 IDEA 里运行 `RoombookApplication` 主类。**不要用 `mvn spring-boot:run` 或 `java -jar`** —— `pom.xml` 里 `spring-boot-maven-plugin` 配了 `<skip>true</skip>`，jar 不会被打出来。
+四，开发时在 IDEA 里运行 `RoombookApplication` 主类就够了。
+
+也可以打成独立 jar 跑：`mvn clean package -DskipTests`，产物在 `target/` 下，`java -jar target/roombook-0.0.1-SNAPSHOT.jar`。
+
+两种启动方式的差别在 profile。`application.yml` 里默认 `active: dev`，`DataInitializer` 只在这个 profile 下被创建，会自动插入初始账号；加 `--spring.profiles.active=prod` 启动则不插账号，这是部署时该用的方式。
 
 五，浏览器打开 `http://localhost:8181/`。
 
@@ -24,33 +28,42 @@
 
 快速概览用，完整的请求体、参数约束和错误码以 Apifox 里的接口定义或 Controller 源码为准。
 
-除登录和房间列表外，其余端点都要求已登录——`LoginInterceptor` 拦 `/api/**`，排除 `/api/auth/login` 和 `/api/rooms`；未登录一律 401。
+除登录、退出和房间列表外，其余端点都要求已登录——`LoginInterceptor` 拦 `/api/**`，排除 `/api/auth/login`、`/api/auth/logout`、`/api/rooms`；未登录一律 401。
 
 - `POST /api/auth/login` —— 登录（公开）。请求体 `username`、`password`，成功后把 `userId` 和 `username` 写进 Session，响应头下发 `JSESSIONID`
+- `POST /api/auth/logout` —— 退出（公开）。`session.invalidate()` 让整个会话作废，不只是清掉那两个属性
 - `GET /api/rooms` —— 房间列表（公开）
 - `GET /api/seats/available` —— 参数 `roomId`、`bookDate`、`startSlot`、`endSlot`，返回该房间每个座位在这几个时间格内是否可约
 - `POST /api/reservations` —— 建预约，请求体四个字段：`seatId`、`bookDate`、`startSlot`、`endSlot`。**没有 `userId`**，身份从会话取，DTO 里也没有这个字段，客户端传了会被 Jackson 直接丢弃
-- `DELETE /api/reservations/{id}` —— 取消预约。只有 `BOOKED` 状态能取消（已签到的会被拒），不是自己的返回 403
+- `DELETE /api/reservations/{id}` —— 取消预约。只有 `BOOKED` 能取消，其余五种状态走 `requireBooked` 各自给出说法（已取消 / 已签到 / 已爽约 / 已完成 / 已暂离），不是自己的返回 403
 - `POST /api/reservations/{id}/checkin` —— 签到，把 `BOOKED` 改成 `CHECKED_IN` 并写 `check_in_time`。窗口是「预约开始前 15 分钟到开始后 30 分钟」，且必须是当天
-- `GET /api/reservations/my` —— **无参数**，从会话取 `userId`，返回该用户 `BOOKED` 和 `CHECKED_IN` 的预约
+- `GET /api/reservations/my` —— **无参数**，从会话取 `userId`，返回该用户的**全部**预约（含已取消、已爽约、已完成），按日期和时段倒序。每条带两个服务端算好的布尔字段：`canCheckin`、`canCancel`
+
+`canCheckin` 和 `canCancel` 由服务端算，不让前端自己判断，原因是时间基准——前端算「现在」用的是浏览器时钟，用户机器时间差几分钟就会把能点的按钮变灰，或者把不能点的变亮。**凡是判断里含「现在」，结果就必须由服务端给出。**
 
 ## 表结构（摘要）
 
-五张表。关系：`user` 1 对多 `reservation`；`room` 1 对多 `seat`；`seat` 1 对多 `reservation`；`reservation` 1 对多 `slot_occupy`。
+五张表。关系：`user` 1 对多 `reservation`（有外键 `fk_reservation_user`）；`room` 1 对多 `seat`；`seat` 1 对多 `reservation`；`reservation` 1 对多 `slot_occupy`。
 
-`user` —— 登录账号。`username` 唯一（`uk_username`），`password_hash` 存 BCrypt 密文（`$2a$10$` 开头、60 字符），**不存明文**。初始账号由 `DataInitializer` 在启动时插入，上线前必须删掉那个类。
+`slot_occupy` 的 `seat_id` 和 `user_id` **故意不建外键**：它们是 `reservation` 的冗余副本，一致性由 `reservation_id` 那条外键间接保证——只要关联的预约是真的，副本就是真的。再给副本建外键是重复约束，每次插入多一次检查。
+
+`user` —— 登录账号。`username` 唯一（`uk_username`），`password_hash` 存 BCrypt 密文（`$2a$10$` 开头、60 字符），**不存明文**。初始账号由 `DataInitializer` 插入，那个类带 `@Profile("dev")`，只在 dev 环境下被创建；用 `--spring.profiles.active=prod` 启动时它根本不存在，不会凭空造出账号。
 
 `room` —— 自习室。`open_slot` 到 `close_slot` 是每天开放的时间格范围。约束 `chk_room_slot_order(open_slot < close_slot)`。
 
 `seat` —— 座位。`seat_no` 只在所属房间内唯一（房间 A 和房间 B 都有 1 号座），所以唯一键是 `uk_room_seat(room_id, seat_no)`，不是 `seat_no` 单列。这也是 `slot_occupy.seat_id` 存的是 `seat.id` 而不是 `seat_no` 的原因——`seat_no` 单列不唯一，指不到具体座位。
 
-`reservation` —— 一次预约。存区间 `start_slot`、`end_slot` 表示意图。`status` 共六个取值：`BOOKED`、`CHECKED_IN`、`TEMP_LEFT`、`COMPLETED`、`NO_SHOW`、`CANCELLED`，业务上目前流转到的有三个：`BOOKED`（预约成功）、`CHECKED_IN`（已签到）、`CANCELLED`（已取消），另外三个仍是空壳。另有两列时间戳，都可空：`cancel_time` 在取消时写，`check_in_time` 在签到时写。约束 `chk_slot_order(start_slot < end_slot)`。索引两个：`idx_seat_date(seat_id, book_date)` 给选座查询用；`idx_user_status_date(user_id, status, book_date, start_slot)` 给「我的预约」用——后者的列顺序让 `where user_id = ? and status = ? order by book_date, start_slot` 连排序一起走索引，不产生 filesort。
+`reservation` —— 一次预约。存区间 `start_slot`、`end_slot` 表示意图。`status` 六个取值里有五个会真实出现：`BOOKED`（建单）、`CHECKED_IN`（签到）、`CANCELLED`（取消）、`NO_SHOW`（开始后 30 分钟没签到，由定时任务写入）、`COMPLETED`（签到后过了结束时间，由定时任务写入）；`TEMP_LEFT` 仍是预留，暂离功能没做。另有两列时间戳，都可空：`cancel_time` 在取消时写，`check_in_time` 在签到时写。约束三条：`chk_slot_order(start_slot < end_slot)`、`chk_status`、以及两条外键（`seat_id` 指向 `seat`、`user_id` 指向 `user`）。
+
+索引两个，其中一个已经不匹配现在的查询。`idx_seat_date(seat_id, book_date)` 给选座查询用。`idx_user_status_date(user_id, status, book_date, start_slot)` 原本是为「我的预约」按状态过滤加按时间排序设计的——那时查询是 `where user_id = ? and status = ? order by book_date, start_slot`，四列连成一条路，连 filesort 都能省掉。
+
+后来「我的预约」改成查全部历史、不再按状态过滤，这条索引的第二列就没有条件可用了。`user_id` 等值仍然走得上，但排序断在 `status` 这一列，**现在会产生 filesort**。几十条数据下无感；量上去之后正确做法是把索引改成 `(user_id, book_date, start_slot)`——纯粹去掉中间那一列。现在不改，是因为没有慢查询可优化，留着这个不匹配比删了再建更省事。
 
 `slot_occupy` —— 占用的时间格，一格一行。**两条唯一索引对应两条业务规则**：`uk_seat_date_slot(seat_id, book_date, slot_code)` 管「一个座位这一格只能被一个人占」，`uk_user_date_slot(user_id, book_date, slot_code)` 管「一个人这一格只能占一个座位」。读 schema 时看到两个唯一键，要自己推理哪个对哪条规则，这里替你写死。另有一个普通索引 `idx_reservation(reservation_id)`，专给取消时那句 `delete ... where reservation_id = ?` 用，没有它每次取消都是全表扫。
 
 **一个潜在隐患**：MySQL 的 CHECK 约束在表达式结果为 NULL 时是放行的（UNKNOWN 视为通过）。现在 `start_slot`、`end_slot` 都是 `NOT NULL`，所以碰不到；如果哪天把这两列改成可空，`chk_slot_order` 会对 NULL 静默失效，变成一道摆设。
 
-## 六条取舍
+## 九条取舍
 
 ### 一、时间段拆成格子表，而不是只存区间
 
@@ -122,18 +135,86 @@
 
 反过来写成 `(book_date, slot_code, seat_id)`，优化器的能力上限就只剩 `book_date` 一个等值列，同样的查询会扫到「这一天所有座位的占用行」再回表过滤 `seat_id`，那才是真错。
 
+### 七、并发写状态用条件更新，不用 `updateById`
+
+签到和取消都是「读出来 → 判断 → 改回去」三步。两个请求同时进来，都会读到 `status = BOOKED`、都通过状态检查，然后一个改成 `CHECKED_IN`、一个删占用改 `CANCELLED`，**最后写的赢，中间那一次操作凭空消失**。
+
+放大这个问题的是 `updateById` 本身：它按主键重写整行所有列。对象是从库里查出来的，字段全非 null，所以两个请求各拿一份完整快照去覆盖——不只是状态，连 `cancel_time`、`check_in_time` 都会被对方那份快照抹掉。
+
+补法是让数据库来做判断，把条件写进 `where`：
+
+```java
+int affected = reservationMapper.update(null,
+        new LambdaUpdateWrapper<Reservation>()
+                .eq(Reservation::getId, id)
+                .eq(Reservation::getStatus, ReservationStatus.BOOKED.name())
+                .set(Reservation::getStatus, ReservationStatus.CHECKED_IN.name())
+                .set(Reservation::getCheckInTime, now));
+if (affected == 0) {
+    throw new BizException(409, "该预约状态已变化，请刷新后重试");
+}
+```
+
+`where id = ?` 保证改对行，`where status = BOOKED` 保证改对时机。**`affected = 0` 就是"这次判断输了"的证据**——不只是没改成，而是明确知道"别人先动了"。
+
+没有用乐观锁（加一列 `version`）。理由：**状态字段本身就是一个天然的版本号**，它已经表达了"这条记录处在哪个阶段"，再叠一个只增不减的 `version` 是同一个意思说两遍。
+
+验证方法：两个 `curl` 并发发同一个 DELETE，预期一个 200、一个 409。但两个进程启动、建连、分发之间的耗时差异往往几十毫秒，而 `selectById` 到 `update` 之间只有几毫秒，窗口对不上；要稳定复现得在 `selectById` 之后临时插一句 `Thread.sleep(2000)` 把窗口撑开，验完删掉。**并发 bug 的本质是"读和写之间有一段窗口"，验证并发就是人为把这段窗口撑开。**
+
+### 八、`LocalDate` 和 `LocalDateTime` 的粒度
+
+判「能不能做某个操作」，如果只看日期是否相等，一定漏。
+
+这个坑踩了三次，同一个原因：
+
+一是**创建**。`bookDate.isBefore(LocalDate.now())` 挡的是过去的日子。今天是 11-09，想约今天 8:00–10:00，`isBefore` 返回 false，放行——而那个时段在十个小时前就过完了。
+
+二是**取消**。状态检查通过、日期也对，直接删占用行。但时段已经开始之后取消，释放不了已经过去的时间，对别人毫无价值，等于白送一条"CANCELLED"。
+
+三是**签到**。窗口是「开始前 15 分钟到开始后 30 分钟」，这个窗口只能用时刻算，日期算不出来。
+
+根因是类型不匹配：`bookDate` 是 `LocalDate`，只有年月日；`startSlot` 是个整数，只表示"第几点"。两个都不是时刻，必须拼起来才能和 `LocalDateTime.now()` 比：
+
+```java
+LocalDateTime startTime = bookDate.atTime(startSlot, 0);   // 那个 0 就是"一格=一小时"这条前提
+LocalDateTime.now().isAfter(startTime)
+```
+
+**那个写死的 `0` 是一个隐含假设的落点。** 如果哪天改成半小时一格，这一行必须重写，不改不会报错，只是所有判定晚半小时。
+
+**判据：凡是"今天能不能做某事"的判断，必须精确到 `LocalDateTime`；只看 `LocalDate` 一定会漏掉"今天已经过去的那一段"。**
+
+### 九、定时任务：时间驱动的流转交给调度器
+
+`NO_SHOW` 和 `COMPLETED` 这两个状态没有对应的用户操作——**它们由时间流逝本身产生**。写进任何接口的 `if` 里都不会生效，因为接口只在有人请求时才执行，而"没人请求"恰恰是这条规则要处理的情形。
+
+调度器每分钟扫一次，只做两条：
+
+- `BOOKED` 且（日期已过 或 今天且现在 > 开始 + 30 分钟）→ `NO_SHOW`，**并且删掉占用行**
+- `CHECKED_IN` 且（日期已过 或 今天且现在 > 结束时间）→ `COMPLETED`，**占用行保留**
+
+**删不删占用的判据：这条记录对未来还有没有约束力。** 爽约意味着座位本该让出来，占用行留着就把这一格永久锁死；完成意味着座位确实被用过，删了就再也查不出"这天这格归谁"。
+
+**调度器只负责"什么时候"，业务在 Service 里。** 理由不是事务（`@Scheduled` 和 `@Transactional` 写在同一方法上是生效的，因为调用方是 Spring 的调度器，手里拿的是代理对象），而是三条：换触发方式（cron → 手动 / 消息）时业务代码不用动；手动补数据时能复用同一个方法；不依赖调度机制就能单独测。
+
+**整个方法一个事务，失败全量回滚——这个粒度敢用的前提是它幂等。** 每条更新都带 `where status = 旧状态`、`affected = 0` 就跳过，所以跑一次和跑十次结果一样，回滚了下一分钟重来也不会有副作用。反过来说：**如果没有幂等，整体事务就是灾难**，中途失败会把已处理的部分重复处理第二遍。
+
+**它会重复执行，而原因你控制不了**：服务重启、上一分钟没跑完、多实例部署、手动触发。所以不是"设计成不漏"，是"设计成重复也无害"。
+
+**日志只在有处理时打一行。** 每分钟都打会刷出 1440 行，把真要看的日志冲掉。代价是"跑空了看不见"，只能靠数据变化反推——这是有意的，但如果上了生产，需要一条心跳或监控，否则它静默死了没人知道。
+
 ## 当前限制
 
 这一节写的是已知缺口，不是没被发现的问题。按补起来的优先级排。
 
-**没有自动化测试。**&#8203; `src/test` 下只有一个验证上下文能启动的空壳。并发、权限、状态机、定时任务这些最该被锁住的地方，目前全靠手工验证——验过一次，但没有东西防止它下次改坏。这是最该补的一块。
+**没有自动化测试。** `src/test` 下只有一个验证上下文能启动的空壳。并发、权限、状态机、定时任务这些最该被锁住的地方，目前全靠手工验证——验过一次，但没有东西防止它下次改坏。这是最该补的一块。
 
-**没有部署到公网，只验证了在本机脱离 IDE 运行。**&#8203; `mvn package` 能产出胖 jar，`java -jar` 用 prod profile 起得来，说明打包配置是自洽的；但没有在另一台机器上跑过，也就没验证过 JDK 版本、端口、服务端 MySQL 这些只在换机器时才暴露的东西。
+**没有部署到公网，只验证了在本机脱离 IDE 运行。** `mvn package` 能产出胖 jar，`java -jar` 用 prod profile 起得来，说明打包配置是自洽的；但没有在另一台机器上跑过，也就没验证过 JDK 版本、端口、服务端 MySQL 这些只在换机器时才暴露的东西。
 
-**没有分页，`我的预约` 会随使用时间一直变长。**&#8203; 现在查全部历史、按时间倒序，几十条无所谓；数据一多，这个接口会同时变慢和变得不可读。补的时候要一起把「进行中 / 历史」拆成两个接口。
+**没有分页，「我的预约」会随使用时间一直变长。** 现在查全部历史、按时间倒序，几十条无所谓；数据一多，这个接口会同时变慢和变得不可读。补的时候要一起把「进行中 / 历史」拆成两个接口。
 
-**暂离（`TEMP_LEFT`）只是预留状态。**&#8203; 没有暂离、返回、超时释放这一整套，`requireBooked` 里那条分支走不到。留着它是因为表结构和枚举要一次想够，但功能本身没有实现。
+**暂离（`TEMP_LEFT`）只是预留状态。** 没有暂离、返回、超时释放这一整套，`requireBooked` 里那条分支走不到。留着它是因为表结构和枚举要一次想够，但功能本身没有实现。
 
-**状态字符串存在三份。**&#8203; Java 枚举、数据库 `chk_status` 约束、`ReservationMapper.xml` 里那句 `in ('BOOKED','CHECKED_IN')`。改任何状态名都要同步改三处，漏一处不报错、不提示。
+**状态字符串存在三份。** Java 枚举、数据库 `chk_status` 约束、`ReservationMapper.xml` 里那句 `in ('BOOKED','CHECKED_IN')`。改任何状态名都要同步改三处，漏一处不报错、不提示。
 
-**其余明确未做**：数据库迁移（Flyway 之类）、OpenAPI 接口文档、前端时段跟随房间开放时间、时间来源改为注入 `Clock`、签到窗口的 15/30 分钟从配置读而不是写死在代码里。
+**其余明确未做**：数据库迁移（Flyway 之类）、OpenAPI 接口文档、前端时段跟随房间开放时间、时间来源改为注入 `Clock`、签到窗口的 15/30 分钟从配置读而不是写在代码里。
