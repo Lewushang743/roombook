@@ -277,6 +277,22 @@ public class ReservationServiceImpl implements ReservationService {
         if (userId == null) {
             throw new BizException(401, "请先登录");
         }
-        return reservationMapper.selectMyReservations(userId);
+        List<MyReservation> list = reservationMapper.selectMyReservations(userId);
+        LocalDateTime now = LocalDateTime.now();
+        for (MyReservation item : list) {
+            boolean isBooked = ReservationStatus.BOOKED.name().equals(item.getStatus());
+            LocalDateTime startTime = item.getBookDate().atTime(item.getStartSlot(), 0);
+
+            item.setCanCancel(isBooked && now.isBefore(startTime));
+
+            // 这三个条件必须和 checkin() 里的一致，否则会出现"按钮亮着、点了报错"。
+            // 改签到窗口（-15 分 / +30 分）时，这里和 checkin() 一起改。
+            item.setCanCheckin(isBooked
+                    && item.getBookDate().equals(now.toLocalDate())
+                    && !now.isBefore(startTime.minusMinutes(15))
+                    && !now.isAfter(startTime.plusMinutes(30)));
+        }
+        return list;
     }
+
 }

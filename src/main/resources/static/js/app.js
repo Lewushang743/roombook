@@ -143,8 +143,6 @@ function renderMyReservations(list) {
         return;
     }
 
-    const today = todayISO();
-
     list.forEach(item => {
         const row = document.createElement('div');
         row.className = 'my-item';
@@ -160,18 +158,23 @@ function renderMyReservations(list) {
             const checkBtn = document.createElement('button');
             checkBtn.className = 'checkin';
             checkBtn.textContent = '签到';
-            if (item.bookDate === today) {
+            if (item.canCheckin) {
                 checkBtn.onclick = () => checkinReservation(item.id);
             } else {
                 checkBtn.disabled = true;
-                checkBtn.title = '只能签到当天的预约';
+                checkBtn.title = '不在签到时间内';
             }
             actions.appendChild(checkBtn);
 
             const cancelBtn = document.createElement('button');
             cancelBtn.className = 'cancel';
             cancelBtn.textContent = '取消';
-            cancelBtn.onclick = () => cancelReservation(item.id);
+            if (item.canCancel) {
+                cancelBtn.onclick = () => cancelReservation(item.id);
+            } else {
+                cancelBtn.disabled = true;
+                cancelBtn.title = '时段已开始，无法取消';
+            }
             actions.appendChild(cancelBtn);
         } else {
             const tag = document.createElement('span');

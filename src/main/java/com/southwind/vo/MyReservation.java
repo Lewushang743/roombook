@@ -15,4 +15,8 @@ public class MyReservation {
     private Integer endSlot;
     private String status;
     private LocalDateTime checkInTime;
+    /** 现在能不能签到。由服务端算：浏览器时钟可能和服务器差几分钟，前端自己算会误判。 */
+    private boolean canCheckin;
+    /** 现在能不能取消。 */
+    private boolean canCancel;
 }
