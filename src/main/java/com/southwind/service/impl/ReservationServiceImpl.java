@@ -61,17 +61,14 @@ public class ReservationServiceImpl implements ReservationService {
         if (request.getStartSlot() >= request.getEndSlot()) {
             throw new BizException(400, "开始时段必须小于结束时段");
         }
-        if (request.getBookDate().isBefore(LocalDate.now())) {
-            throw new BizException(400, "不能预约已经过去的日期");
+        // 开始时间已经过去就不能约。这一条同时盖住两种情况——日期是过去的日子，
+        // 和今天但时段已经过了——因为"昨天的 8 点"当然早于现在，不需要单独判日期。
+        if (LocalDateTime.now().isAfter(
+                request.getBookDate().atTime(request.getStartSlot(), 0))) {
+            throw new BizException(400, "该时段已经开始，无法预约");
         }
         if (request.getBookDate().isAfter(LocalDate.now().plusDays(7))) {
             throw new BizException(400, "只能预约未来 7 天内的座位");
-        }
-        // 日期是今天，不代表这个时段还没开始。今天的预约要精确到格。
-        if (request.getBookDate().equals(LocalDate.now())
-                && LocalDateTime.now().isAfter(
-                request.getBookDate().atTime(request.getStartSlot(), 0))) {
-            throw new BizException(400, "该时段已经开始，无法预约");
         }
 
         // 这两次查询不是为了校验，是为了给返回的 VO 填 seatNo 和 roomName；
